@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acompanhamento - Açaí Select</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --fundo: #EBE5FF; --primaria: #6D28D9; --sucesso: #22C55E; 
+            --card: #FFFFFF; --roxo-claro: #DCD2FF;
+        }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--fundo); margin: 0; padding: 20px; color: #333; }
+        .container { width: 100%; max-width: 450px; margin: 60px auto 0; }
+        
+        /* Header */
+        .header {
+            background: var(--primaria); color: white; padding: 15px;
+            position: fixed; top: 0; left: 0; right: 0; text-align: center;
+            z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        /* Status Card */
+        .status-card {
+            background: var(--card); border-radius: 20px; padding: 20px;
+            text-align: center; margin-bottom: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        .status-card h2 { margin: 10px 0; color: var(--primaria); font-size: 1.5rem; }
+
+        /* Timeline */
+        .timeline { position: relative; padding-left: 50px; }
+        .timeline::before {
+            content: ''; position: absolute; left: 20px; top: 0; bottom: 0;
+            width: 4px; background: var(--roxo-claro); border-radius: 2px;
+        }
+        .step { position: relative; margin-bottom: 35px; opacity: 0.35; transition: all 0.4s ease; }
+        .step.active { opacity: 1; transform: translateX(5px); font-weight: bold; }
+        .step.completed { opacity: 1; color: var(--sucesso); }
+
+        .step-icon {
+            position: absolute; left: -42px; width: 32px; height: 32px;
+            background: var(--roxo-claro); border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; z-index: 2; color: #666;
+            border: 3px solid var(--fundo);
+        }
+        .step.active .step-icon { background: var(--primaria); color: white; box-shadow: 0 0 12px rgba(109,40,217,0.4); }
+        .step.completed .step-icon { background: var(--sucesso); color: white; }
+    </style>
+</head>
+<body>
+
+<header class="header"><h1 style="margin:0; font-size:1.1rem;">ACOMPANHAR PEDIDO</h1></header>
+
+<div class="container">
+    <div class="status-card">
+        <p id="pedido-id" style="font-size: 0.85rem; opacity: 0.7;">Buscando último pedido...</p>
+        <h2 id="status-atual">CARREGANDO...</h2>
+    </div>
+
+    <div class="timeline" id="timeline-container">
+        <div class="step" id="step-pendente" data-index="0">
+            <div class="step-icon"><i class="fa-solid fa-clock"></i></div>
+            <h3>Pendente</h3>
+        </div>
+        <div class="step" id="step-confirmado" data-index="1">
+            <div class="step-icon"><i class="fa-solid fa-thumbs-up"></i></div>
+            <h3>Confirmado</h3>
+        </div>
+        <div class="step" id="step-preparo" data-index="2">
+            <div class="step-icon"><i class="fa-solid fa-blender"></i></div>
+            <h3>Estamos preparando seu Açai</h3>
+        </div>
+        <div class="step" id="step-entrega" data-index="3">
+            <div class="step-icon"><i class="fa-solid fa-motorcycle"></i></div>
+            <h3>Seu açai esta indo até você</h3>
+        </div>
+        <div class="step" id="step-chegou" data-index="4">
+            <div class="step-icon"><i class="fa-solid fa-check-double"></i></div>
+            <h3>Pedido Entregue</h3>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'https://api.agendame.social/api/acompanhamento';
+    const MAPA_STATUS = { 'pendente': 0, 'confirmado': 1, 'preparo': 2, 'entrega': 3, 'chegou': 4 };
+    let statusAntigo = "";
+
+    async function atualizarStatus() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const tel = urlParams.get('tel') || localStorage.getItem('tel_cliente');
+
+        if (!tel) {
+            document.getElementById('status-atual').innerText = "IDENTIFIQUE-SE";
+            return;
+        }
+
+        localStorage.setItem('tel_cliente', tel);
+
+        try {
+            const res = await fetch(`${API_URL}/${tel.replace(/\D/g, '')}`);
+            
+            if (res.status === 404) {
+                document.getElementById('status-atual').innerText = "NENHUM PEDIDO ATIVO";
+                return;
+            }
+
+            const pedido = await res.json();
+
+            // Só atualiza a tela se o status mudar (Otimização)
+            if (pedido.status !== statusAntigo) {
+                statusAntigo = pedido.status;
+                renderizar(pedido.status, pedido.id);
+            }
+        } catch (err) {
+            console.warn("Tentando reconectar...");
+        }
+    }
+
+    function renderizar(status, id) {
+        const s = status.toLowerCase().trim();
+        const nivel = MAPA_STATUS[s] ?? 0;
+        
+        document.getElementById('pedido-id').innerText = `PEDIDO #${id}`;
+        document.getElementById('status-atual').innerText = status.toUpperCase();
+
+        document.querySelectorAll('.step').forEach((step, index) => {
+            step.classList.remove('active', 'completed');
+            if (index < nivel) step.classList.add('completed');
+            if (index === nivel) step.classList.add('active');
+        });
+    }
+
+    // Chama a primeira vez e define o intervalo
+    atualizarStatus();
+    setInterval(atualizarStatus, 5000); // 5 segundos
+</script>
+</body>
+</html>
