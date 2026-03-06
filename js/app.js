@@ -827,19 +827,16 @@ const Checkout = (() => {
         _etapa       = 1;
         _taxaEntrega = 0;
         _desconto    = 0;
-        _endereco    = '';
+        // Não zera _endereco aqui — pode já ter sido preenchido pelo fetch do telefone
+        // ou preenchido manualmente pelo usuário no modal
 
         const s1 = document.getElementById('step1');
         const s2 = document.getElementById('step2');
         if (s1) s1.classList.add('active');
         if (s2) s2.classList.remove('active');
 
-        // Verifica se o _bindFone preencheu um endereco
-        const foneEl = document.getElementById('cliente_fone');
-        if (foneEl?.dataset.enderecoPreenchido) {
-            _endereco = foneEl.dataset.enderecoPreenchido;
-        }
-
+        // _endereco é mantido entre navegações — setEndereco() é chamado
+        // diretamente pelo fetch do telefone, sem depender de dataset
         _atualizarEndereco();
 
         // OTIMIZACAO 4 — todos os binds usam onclick= (substitui, sem acumulo)
@@ -855,7 +852,9 @@ const Checkout = (() => {
         if (get('pagamento_metodo'))   get('pagamento_metodo').onchange  = _toggleTroco;
     }
 
-    return { init };
+    function _resetEndereco() { _endereco = ''; _atualizarEndereco(); }
+
+    return { init, setEndereco, _resetEndereco };
 })();
 
 
@@ -882,14 +881,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (nomeEl)  nomeEl.value  = dados.nome;
                         if (niverEl) niverEl.value = dados.aniversario || '';
                         if (dados.endereco && dados.endereco !== 'NULL') {
-                            // Salva no dataset para o Checkout.init() ler
-                            foneInput.dataset.enderecoPreenchido = dados.endereco;
-                            const txt = document.getElementById('txtEnderecoFormatado');
-                            const btn = document.getElementById('btnAbrirEndereco');
-                            const exb = document.getElementById('exibirEndereco');
-                            if (txt) txt.innerText = dados.endereco;
-                            if (btn) btn.style.display = 'none';
-                            if (exb) exb.style.display = 'block';
+                            // Aplica direto na variável interna do módulo Checkout
+                            // (não depende do dataset + init, resolve o bug de timing)
+                            Checkout.setEndereco(dados.endereco);
                         }
                     }
                 }
@@ -902,6 +896,11 @@ document.addEventListener('DOMContentLoaded', () => {
             v = v.replace(/^(\d{2})(\d)/g, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
             e.target.value = v;
             const puro = v.replace(/\D/g, '');
+            // Limpa o endereço ao digitar novo número
+            // para não manter o endereço do cliente anterior
+            if (puro.length < 11) {
+                Checkout._resetEndereco();
+            }
             if (puro.length === 11) _buscarCliente(puro);
         });
     }
