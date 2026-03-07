@@ -18,7 +18,7 @@
 ───────────────────────────────────────── */
 const API_BASE  = 'https://api.agendame.social/api';
 const TIMEOUT   = 7000;
-const MAX_RETRY = 3;
+const MAX_RETRY = 2;
 
 
 /* ─────────────────────────────────────────
